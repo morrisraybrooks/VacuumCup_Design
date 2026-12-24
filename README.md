@@ -61,3 +61,38 @@ SEAL gap mean 0.71 max 3.74 mm, off tissue 28%     rim curved to fit
 seal figure as a way to compare one rim against another, not as an absolute.
 
 All dimensions are millimetres. Change a slider and the parts rebuild.
+
+## Drawings
+
+Measured drawings of the cup, sliced straight from the exported meshes so they
+match the model rather than being drawn by hand:
+
+![Footprint on the body](diagrams/cup-v7-footprint.svg)
+
+![Side cuts](diagrams/cup-v7-side-cut.svg)
+
+![Cuts across the cup](diagrams/cup-v7-cross-cuts.svg)
+
+Rebuild them with:
+
+```bash
+blender -b -y vacuum_cup.blend -P tools/export_leg_cavity.py -- <stl_dir>
+python tools/cup_figs.py <dir_holding_stl/> diagrams/
+```
+
+`tools/export_leg_cavity.py` writes `LegCavity.stl`, the leg zone's air as a
+solid — the filled outer shape less the shell, cut off at the skin plane. It is
+what the 330.2 cm³ leg volume is measured from, and what the coloured air
+regions in the drawings are sliced from. It needs `numpy`, `trimesh` and
+`shapely`.
+
+## Measured
+
+| | |
+|---|---|
+| Shell | 120.2 × 147.4 × 55.8 mm, 99.5 cm³ of material |
+| Leg zone air | 330.2 cm³ |
+| Corona insert | 38.0 × 38.0 × 75.8 mm, 30.2 cm³ inside |
+| Plain cylinder insert | 30.0 × 30.0 × 61.8 mm, 16.0 cm³ inside |
+| Open channel | 32.4 mm at the rear mouth, 15.5 mm at the middle |
+| Watertight | Shell, Cylinder and Chamber all pass, 0 non-manifold edges |

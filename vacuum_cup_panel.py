@@ -307,9 +307,14 @@ class VC_OT_export(bpy.types.Operator):
             ob = bpy.data.objects.get(name)
             if not ob:
                 continue
-            # a hidden object cannot be selected, so show it to export it
+            # A hidden object cannot be selected, so show it to export it.
+            # hide_viewport (the monitor icon) must be cleared too: clearing
+            # only hide_get() leaves it unselectable and writes an EMPTY stl.
             was_hidden = ob.hide_get()
+            was_off = ob.hide_viewport
+            ob.hide_viewport = False
             ob.hide_set(False)
+            context.view_layer.update()
             for o in bpy.data.objects:
                 if not o.hide_get():
                     o.select_set(False)
@@ -320,7 +325,12 @@ class VC_OT_export(bpy.types.Operator):
                                   export_selected_objects=True,
                                   global_scale=1.0)
             ob.hide_set(was_hidden)
-            done.append(name)
+            ob.hide_viewport = was_off
+            size = os.path.getsize(path) if os.path.exists(path) else 0
+            if size < 1000:
+                self.report({'WARNING'},
+                            "%s.stl came out empty (%d bytes)" % (name, size))
+            done.append("%s (%.0f KB)" % (name, size / 1024.0))
         self.report({'INFO'}, "Exported: " + ", ".join(done))
         return {'FINISHED'}
 
