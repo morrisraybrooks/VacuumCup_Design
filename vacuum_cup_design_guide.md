@@ -21,19 +21,14 @@
 | Base Width | 4.0-4.5 inches | Covers labia majora fully |
 | Depth | 2.5 inches | Deep enough for labia minora |
 | Apex Hole Diameter | 1.5 inches | For adjustable cylinder |
-| Wall Thickness | 3-4mm | Flexible yet durable |
+| Wall Thickness | 2mm | Flexible yet durable |
 | Material | Medical-grade silicone (Shore A 40-50) | Soft, skin-safe |
 | Sealing Flange | 10mm wide rounded lip | Ensures airtight seal |
 
 ### Edge Treatment (Critical)
 ✅ **Base Legs**: Fully rounded with 5-10mm radius (U-shaped curve, NOT V-shaped)
-✅ **Sealing Flange**: 10mm wide, rounded lip (no sharp transitions)
+✅ **Sealing Flange**: 4mm wide, rounded lip (no sharp transitions)
 ✅ **Apex Hole**: Smooth, chamfered edges (no burrs)
-
-### Key Features
-- **Vacuum Port**: ¼" barbed fitting on the side
-- **Pressure Relief Valve**: Adjustable vent (max 15 inHg)
-- **Reinforced Apex**: Thicker silicone (5mm) around hole
 
 ---
 
@@ -42,34 +37,18 @@
 ### Geometry & Dimensions
 | Feature | Specification | Notes |
 |---------|---------------|-------|
-| Outer Diameter | 1.5 inches | Fits through shell's apex hole |
-| Inner Diameter | 1.25 inches | Ensures 20mm+ clearance for engorged clitoris |
+| Outer Diameter | 1.2 inches | Fits through shell's apex hole |
+| Inner Diameter | 1 inches | Ensures  clearance for engorged clitoris |
 | Length | 3 inches | Full enclosure of clitoral body |
 | Material | Clear medical-grade silicone | Allows visual confirmation |
-| Wall Thickness | ~1.5mm | Thin for flexibility, thick enough for durability |
+| Wall Thickness | ~2mm |thick enough for durability |
 
 ### Adjustability Options
-#### Option 1: Ball-Joint Mount (Recommended)
-- Ball (on cylinder): 1-inch diameter silicone ball with threaded/barbed stem
-- Socket (on shell apex): Matching silicone socket with friction lock
-- Adjustability: 360° rotation + 30° tilt in any direction
-- Locking: Twist-to-lock or set screw
 
-#### Option 2: Sliding & Tilt Mechanism
 - Cylinder slides in/out of apex hole
 - Angled slot allows 15-20° tilting
 - O-ring seal maintains vacuum
 
-#### Option 3: Flexible Neck (Simplest)
-- Cylinder has 1-inch flexible silicone neck (like gooseneck)
-- Bends freely but holds position
-- No moving parts, fully sealed
-
-### Safety & Comfort Features
-✅ **Non-Contact Suction**: 1.25" inner diameter ensures aroused clitoris (≤15mm) never touches walls
-✅ **Internal Stopper**: Soft silicone mesh at 1.5" depth prevents over-insertion
-✅ **Smooth Entry**: Rounded, outward-flared opening guides clitoris gently
-✅ **Perforations (Optional)**: Small holes near base for even suction distribution
 
 ---
 
@@ -81,8 +60,8 @@
 
 2. **Vacuum Activation**:
    - Pump attached to shell's vacuum port
-   - Air pulled out → labia majora drawn inward, sealing device
-   - Air also pulled through cylinder → creates low pressure inside
+   - Air pulled out → labia majora drawn inward, sealing device 
+   - Air also pulled from the Clitoris cylinder → creates low pressure inside
    - Pressure difference draws clitoris + corpora cavernosa upward into cylinder WITHOUT CONTACT
 
 3. **Arousal Effect**:
