@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.blend1
+
+# local safety copies of the .blend, not project history
+vacuum_cup_backup_*.blend
