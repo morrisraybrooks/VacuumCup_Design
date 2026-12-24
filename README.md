@@ -17,6 +17,14 @@ alongside the older one-piece cup,
 [`hardware/cup/v6/`](https://github.com/morrisraybrooks/apps/tree/main/hardware/cup/v6)
 (cup_020), which is still the cup the controller is specified against.
 
+## Ports — still to do
+
+**Neither vacuum zone has a port yet.** Both parts are sealed solids, so
+nothing holds vacuum as it stands. [`PORTS.md`](PORTS.md) records what has to
+be added, the lumen and barb sizes it has to meet, and the one genuinely hard
+problem: the clitoral insert is meant to slide and turn, and a hose attached
+to it fights that.
+
 ## Files
 
 | File | What it is |
@@ -28,6 +36,7 @@ alongside the older one-piece cup,
 | `drawings/` | The original hand sketches. |
 | `stl/` | Exported meshes. |
 | `renders/` | Grey, clear-acrylic, tissue-fit and glans renders. |
+| `PORTS.md` | What the two vacuum ports need, and where they could go. |
 
 ## The two inserts
 
