@@ -772,7 +772,15 @@ def build_cylinder(at_xy, shell=None, kind=None, name=None):
     boolean(ob, blank, 'UNION', "Add_collar")
     bpy.data.objects.remove(blank, do_unlink=True)
 
-    # retaining lip, a flat ring under the roof so it can still turn
+    # Retaining lip, a flat ring under the roof so it can still turn.
+    # At zero reach there is no lip to add: building one anyway makes a
+    # zero-width sliver that grazes the shaft and tears the mesh.
+    if LIP_OVERHANG < 0.05:
+        print("   lip: none (reach 0)")
+        weld(ob)
+        shade_smooth(ob)
+        return ob
+
     lip_top = roof_underside_at_bore() - TRAVEL
     lip_bot = lip_top - LIP_THICK
     lip_r = CYL_OD / 2.0 + LIP_OVERHANG
