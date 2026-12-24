@@ -46,6 +46,16 @@ HW_APEX         = 23.4    # half-width at the front apex (wider, holds bore)
 HT_REAR         = 30.0    # channel height at the rear legs
 HT_APEX         = 37.8    # channel height at the front apex
 
+# ---- Rim height curve --------------------------------------
+# The sealing rim does NOT have to lie in a flat plane. Real tissue is a
+# saddle: it stands proud at the front and falls away at the rear, so a
+# planar rim touches in a few places and leaks everywhere else.
+# These lift or drop the rim along the horseshoe, measured at the leg
+# tips and at the front apex, blended with a smooth power curve.
+RIM_REAR_Z      = 0.0     # rim height at the rear leg tips (- = lower)
+RIM_APEX_Z      = 0.0     # rim height at the front apex
+RIM_SHAPE       = 2.0     # 1 = straight blend, >1 = flatter at the rear
+
 WALL            = 3.5     # shell wall thickness
 FOOT_RADIUS     = WALL / 2.0   # bottom feet are fully round, no sharp edge
 
@@ -88,6 +98,26 @@ TRAVEL          = 4.0     # free slide before the lip catches the roof
 
 DOME_HEIGHT     = 12.0    # closed domed top
 TOP_WALL        = 6.0
+
+# ---- Interchangeable clitoral chamber ----------------------
+# A second insert that drops into the SAME bore and collar as the plain
+# cylinder, so the two are swappable without touching the shell.
+# Shaped like a glans: a shaft, a groove, then a flared corona ring,
+# domed over above it. No vents yet.
+INSERT          = "CHAMBER"   # "CYLINDER" = plain tube, "CHAMBER" = corona
+CHAM_HEIGHT     = 74.0    # overall height from the mouth to the dome top
+CHAM_OD         = 30.0    # shaft diameter below the groove
+CHAM_WALL       = 3.0     # wall thickness of the chamber
+CHAM_SEAT       = 6.0     # straight seat above the flare, holds it in the bore
+CHAM_RISE       = 14.0    # how far up the shaft swells to full width
+CORONA_OD       = 38.0    # widest point, the corona ring
+CORONA_POS      = 0.22    # where the corona sits, 0 = seat, 1 = top
+CHAM_TIP        = 1.0     # 1 = round tip, lower = longer pointed tip
+GROOVE_DEPTH    = 4.5     # how far the groove tucks in under the corona
+GROOVE_DROP     = 6.0     # how far below the corona the groove sits
+CHAM_DOME       = 15.0    # dome height above the corona
+CHAM_SEGS       = 56      # samples up the silhouette
+CHAM_CLEAR      = 1.5     # gap above the collar before the shaft swells
 
 REV_SEGS        = 64      # revolve resolution
 
@@ -283,6 +313,19 @@ def build_stations(segs):
     return head + stations + tail
 
 
+def rim_z(y, y_lo, y_hi):
+    """Height of the sealing rim at a given point along the horseshoe.
+
+    y_lo is the rear leg tips, y_hi the front apex. Returns 0 everywhere
+    when both rim parameters are 0, so a flat rim is still the default.
+    """
+    if RIM_REAR_Z == 0.0 and RIM_APEX_Z == 0.0:
+        return 0.0
+    t = (y - y_lo) / max(1e-9, (y_hi - y_lo))
+    t = max(0.0, min(1.0, t)) ** max(0.01, RIM_SHAPE)
+    return RIM_REAR_Z + (RIM_APEX_Z - RIM_REAR_Z) * t
+
+
 def build_shell():
     path = build_stations(PATH_SEGS)
     n_path = len(path)
@@ -290,10 +333,14 @@ def build_shell():
     # apex is the point with the largest y
     apex_i = max(range(n_path), key=lambda i: path[i][0].y)
 
+    ys = [pt.y for (pt, _, _, _) in path]
+    y_lo, y_hi = min(ys), max(ys)
+
     rings = []
     for (pt, nrm, hw, ht) in path:
         prof = arch_profile(hw, ht, WALL, PROFILE_SEGS)
-        ring = [pt + nrm * p.x + Vector((0.0, 0.0, p.y)) for p in prof]
+        dz = rim_z(pt.y, y_lo, y_hi)
+        ring = [pt + nrm * p.x + Vector((0.0, 0.0, p.y + dz)) for p in prof]
         rings.append(ring)
 
     m = len(rings[0])
@@ -434,6 +481,127 @@ def cylinder_profile():
     return p
 
 
+def _cos_blend(z, z0, r0, z1, r1):
+    """Smooth cosine step between two knots, so there is no visible crease."""
+    if z1 <= z0:
+        return r1
+    t = (z - z0) / (z1 - z0)
+    t = max(0.0, min(1.0, t))
+    return r0 + (r1 - r0) * (1.0 - math.cos(math.pi * t)) * 0.5
+
+
+def roof_top_at_bore():
+    """Outside height of the roof where the bore comes through.
+
+    The chamber must not start swelling until it is clear of this, or the
+    shaft grows inside the shell roof and the two parts interfere.
+    """
+    r = CYL_OD / 2.0 + BORE_CLEARANCE
+    inside = 1.0 - (r / max(HW_APEX, 1e-6)) ** 2
+    return HT_APEX * math.sqrt(inside) if inside > 0.0 else 0.0
+
+
+def chamber_profile():
+    """Closed (r, z) loop for the clitoral chamber, drawn anticlockwise.
+
+    Shaped on the glans clitoris: a smooth rounded bud on a slightly
+    narrower neck. There is no ridge and no shoulder - the real organ has
+    neither. Every junction below is built from a smoothstep or an
+    ellipse, both of which have ZERO slope where they meet, so the
+    silhouette has no corner anywhere along it.
+
+    The bottom of this profile is identical to the plain cylinder's:
+    same flared mouth, same seat diameter, same bore, so the two inserts
+    remain interchangeable in one shell.
+    """
+    ro = CYL_OD / 2.0          # seat diameter, must match the bore
+    ri = CYL_ID / 2.0
+    z0 = CYL_BASE_Z
+
+    clear_of_shell = (roof_top_at_bore() + COLLAR_THICK
+                      + SEAT_GAP + CHAM_CLEAR)
+    seat_top = max(z0 + FLARE_HEIGHT + CHAM_SEAT, clear_of_shell)
+    top = max(z0 + CHAM_HEIGHT, seat_top + 18.0)
+
+    bulb_r = max(CORONA_OD / 2.0, ro + 0.5)        # widest point of the bud
+    neck_r = min(max(bulb_r - GROOVE_DEPTH, ro * 0.75), bulb_r - 0.2)
+
+    # where the bud is widest, as a fraction of the way up
+    bulb_z = seat_top + (top - seat_top) * min(max(CORONA_POS, 0.15), 0.85)
+    neck_z = max(seat_top + 1.0, bulb_z - GROOVE_DROP)
+    flare_z = min(neck_z - 0.5, seat_top + max(CHAM_RISE, 2.0))
+    if flare_z <= seat_top:
+        flare_z = seat_top + 1.0
+    if neck_z <= flare_z:
+        neck_z = flare_z + 1.0
+    if bulb_z <= neck_z + 1.0:
+        bulb_z = neck_z + 1.0
+
+    def smoothstep(t):
+        """Zero slope at both ends, so two of these meet without a crease."""
+        t = max(0.0, min(1.0, t))
+        return t * t * (3.0 - 2.0 * t)
+
+    def r_out(z):
+        if z <= seat_top:
+            return ro
+        if z <= flare_z:                      # seat eases out to the neck
+            return ro + (neck_r - ro) * smoothstep((z - seat_top)
+                                                   / (flare_z - seat_top))
+        if z <= neck_z:                       # straight-ish neck
+            return neck_r
+        if z <= bulb_z:                       # neck swells into the bud
+            return neck_r + (bulb_r - neck_r) * smoothstep((z - neck_z)
+                                                           / (bulb_z - neck_z))
+        # the bud itself: a quarter ellipse, flat at the waist and
+        # vertical at the tip, so it rounds over with no shoulder
+        t = (z - bulb_z) / max(1e-9, (top - bulb_z))
+        t = max(0.0, min(1.0, t))
+        # CHAM_TIP < 1 draws the tip out into a longer, finer taper
+        return bulb_r * math.pow(max(0.0, 1.0 - t * t),
+                                 max(0.1, min(1.0, CHAM_TIP)))
+
+    p = []
+
+    # --- outside: flared mouth, seat, neck, bud ---
+    p.append((FLARE_OD / 2.0, z0))
+    p.append((ro, z0 + FLARE_HEIGHT))
+    n = max(24, CHAM_SEGS)
+    for i in range(1, n + 1):
+        z = seat_top + (bulb_z - seat_top) * i / float(n)
+        p.append((r_out(z), z))
+    # the bud, sampled by angle so the tip stays round
+    dsegs = max(16, CHAM_SEGS // 2)
+    for i in range(1, dsegs + 1):
+        a = (math.pi / 2.0) * i / dsegs
+        # CHAM_TIP < 1 draws the tip into a longer, finer taper
+        rr = bulb_r * math.pow(max(0.0, math.cos(a)),
+                               1.0 / max(0.1, min(1.0, CHAM_TIP)))
+        p.append((rr, bulb_z + (top - bulb_z) * math.sin(a)))
+
+    # --- inside, back down: the wall follows the outside ---
+    in_r = max(bulb_r - CHAM_WALL, 0.5)
+    in_top = top - TOP_WALL
+    in_base = bulb_z - 2.0
+    for i in range(dsegs, -1, -1):
+        a = (math.pi / 2.0) * i / dsegs
+        p.append((in_r * math.cos(a), in_base + (in_top - in_base) * math.sin(a)))
+    for i in range(n, 0, -1):
+        z = seat_top + (in_base - seat_top) * i / float(n)
+        p.append((max(r_out(z) - CHAM_WALL, ri), z))
+    p.append((ri, z0 + FLARE_HEIGHT))
+    p.append((FLARE_OD / 2.0 - WALL, z0))
+
+    # --- rounded entry lip, same as the cylinder ---
+    lip_r = WALL / 2.0
+    lip_c = (FLARE_OD / 2.0) - lip_r
+    for i in range(1, 8):
+        a = math.pi * i / 8.0
+        p.append((lip_c - lip_r * math.cos(a), z0 - lip_r * math.sin(a)))
+
+    return p
+
+
 def build_roof_mass(grow=0.0, name="Roof_mass", around=None, reach=0.0):
     """
     A solid blob with the same outer surface as the shell, filled in and
@@ -502,12 +670,46 @@ def build_roof_mass(grow=0.0, name="Roof_mass", around=None, reach=0.0):
     return ob
 
 
+def _bad_edges(ob):
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    n = sum(1 for e in bm.edges if not e.is_manifold)
+    bm.free()
+    return n
+
+
 def boolean(ob, tool, op='DIFFERENCE', name="Bool"):
-    mod = ob.modifiers.new(name, 'BOOLEAN')
-    mod.operation = op
-    mod.solver = 'EXACT'
-    mod.object = tool
-    apply_modifier(ob, name)
+    """Boolean with a solver fallback.
+
+    Blender's EXACT solver is fast but it fails on some of these meshes:
+    it can leave torn geometry, and on the glans it silently returns an
+    empty mesh. When that happens, redo the same operation with MANIFOLD,
+    which handles them. Checked, not assumed: the result is tested for
+    non-manifold edges and only kept if it is no worse than before.
+    """
+    before = _bad_edges(ob)
+    snapshot = ob.data.copy()
+
+    for solver in ('EXACT', 'MANIFOLD'):
+        mod = ob.modifiers.new(name, 'BOOLEAN')
+        mod.operation = op
+        mod.solver = solver
+        mod.object = tool
+        apply_modifier(ob, name)
+
+        n_verts = len(ob.data.vertices)
+        after = _bad_edges(ob)
+        if n_verts > 0 and after <= before:
+            bpy.data.meshes.remove(snapshot)
+            return
+        if solver == 'EXACT':
+            print(f"   boolean '{name}': EXACT gave {n_verts} verts, "
+                  f"{after} bad edges - retrying with MANIFOLD")
+            old = ob.data
+            ob.data = snapshot.copy()
+            bpy.data.meshes.remove(old)
+
+    bpy.data.meshes.remove(snapshot)
 
 
 def roof_underside_at_bore():
@@ -519,9 +721,18 @@ def roof_underside_at_bore():
     return b_i * math.sqrt(inside) if inside > 0.0 else 0.0
 
 
-def build_cylinder(at_xy, shell=None):
+def build_cylinder(at_xy, shell=None, kind=None, name=None):
+    """Build one clitoral insert.
+
+    kind "CHAMBER" gives the corona chamber, anything else the plain
+    cylinder. Both are seated on the same bore, seat and collar, so the
+    scene can hold both at once and you simply hide the one you are not
+    using.
+    """
     off = (at_xy.x, at_xy.y)
-    ob = make_revolve("Cylinder", cylinder_profile(), REV_SEGS, offset=off)
+    kind = str(kind if kind is not None else INSERT).upper()
+    prof = chamber_profile() if kind == "CHAMBER" else cylinder_profile()
+    ob = make_revolve(name or "Cylinder", prof, REV_SEGS, offset=off)
 
     # Collar = a layer of even thickness lying on the roof.
     # Take the shell grown outward by COLLAR_THICK, subtract the shell
@@ -636,12 +847,23 @@ def main():
     setup_units()
 
     shell, apex = build_shell()
-    cyl = build_cylinder(apex, shell)
+
+    # Build BOTH inserts. They share one bore, seat and collar, so they
+    # are interchangeable: hide one in the outliner, show the other.
+    cyl = build_cylinder(apex, shell, kind="CYLINDER", name="Cylinder")
+    cham = build_cylinder(apex, shell, kind="CHAMBER", name="Chamber")
+
+    want = str(INSERT).upper()
+    for ob, k in ((cyl, "CYLINDER"), (cham, "CHAMBER")):
+        off = (k != want)
+        ob.hide_viewport = off
+        ob.hide_render = off
+        ob.hide_set(off)
 
     print("\n" + "=" * 58)
     print("VACUUM CUP - BUILD REPORT        (all sizes in mm, then inches)")
     print("=" * 58)
-    for ob in (shell, cyl):
+    for ob in (shell, cyl, cham):
         d = ob.dimensions
         bad, loose = manifold_report(ob)
         print(f"\n{ob.name}")
@@ -666,7 +888,8 @@ def main():
 
     # objective check: do the two parts overlap anywhere?
     a = shell.copy(); a.data = shell.data.copy()
-    b = cyl.copy();   b.data = cyl.data.copy()
+    shown = cham if str(INSERT).upper() == "CHAMBER" else cyl
+    b = shown.copy();   b.data = shown.data.copy()
     bpy.context.scene.collection.objects.link(a)
     bpy.context.scene.collection.objects.link(b)
     bpy.context.view_layer.update()

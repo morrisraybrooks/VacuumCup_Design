@@ -54,6 +54,11 @@ GROUPS = [
         ("WALL",         "Wall thickness",     1.0,   8.0, False),
         ("LEG_SWING",     "Leg swing (deg)",    0.0,  26.0, False),
     ]),
+    ("Rim height curve", [
+        ("RIM_REAR_Z",   "Rim at rear",      -30.0,  10.0, False),
+        ("RIM_APEX_Z",   "Rim at clit",      -30.0,  20.0, False),
+        ("RIM_SHAPE",    "Rim blend",          0.5,   4.0, False),
+    ]),
     ("Bulbous leg ends", [
         ("END_BULGE",    "Width swell",        1.0,   3.0, False),
         ("END_BULGE_H",  "Height swell",       1.0,   3.0, False),
@@ -69,6 +74,20 @@ GROUPS = [
         ("DOME_HEIGHT",  "Dome height",        2.0,  40.0, False),
         ("TOP_WALL",     "Top wall",           1.0,  16.0, False),
     ]),
+    ("Clitoral chamber (corona)", [
+        ("CHAM_HEIGHT",  "Chamber height",    20.0, 140.0, False),
+        ("CHAM_OD",      "Shaft diameter",    10.0,  70.0, False),
+        ("CORONA_OD",    "Corona diameter",   10.0,  80.0, False),
+        ("CHAM_TIP",     "Tip taper",          0.1,   1.0, False),
+        ("CORONA_POS",   "Corona position",    0.0,   1.0, False),
+        ("GROOVE_DEPTH", "Groove depth",       0.0,  12.0, False),
+        ("GROOVE_DROP",  "Groove below",       1.0,  30.0, False),
+        ("CHAM_DOME",    "Chamber dome",       2.0,  40.0, False),
+        ("CHAM_WALL",    "Chamber wall",       1.0,   8.0, False),
+        ("CHAM_SEAT",    "Seat length",        0.0,  30.0, False),
+        ("CHAM_RISE",    "Shaft rise",         2.0,  40.0, False),
+        ("CHAM_CLEAR",   "Clear of shell",     0.0,  10.0, False),
+    ]),
     ("Collar and lip", [
         ("COLLAR_OD",    "Collar diameter",   10.0,  75.0, False),
         ("COLLAR_THICK", "Collar thickness",   1.0,  12.0, False),
@@ -82,10 +101,49 @@ GROUPS = [
         ("PROFILE_SEGS", "Steps round arch",  12, 120, True),
         ("END_SEGS",     "Steps over bulb",    4,  48, True),
         ("REV_SEGS",     "Steps round cyl",   16, 160, True),
+        ("CHAM_SEGS",    "Steps up glans",    24, 400, True),
     ]),
 ]
 
 ALL = [item for _, items in GROUPS for item in items]
+
+
+def seal_report(vc):
+    """Gap between the sealing rim and the tissue reference, if present.
+
+    Returns "" when anatomy.py is missing, so the panel still works
+    without it. Nothing here changes the model; it only measures.
+    """
+    import os, importlib.util
+    here = os.path.dirname(os.path.abspath(bpy.data.filepath)) or os.getcwd()
+    path = os.path.join(here, "anatomy.py")
+    if not os.path.exists(path):
+        return ""
+    try:
+        sp = importlib.util.spec_from_file_location("vc_anatomy", path)
+        an = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(an)
+
+        pts = an.PATH[::3]
+        hs = []
+        for pt in pts:
+            fx = max(0.0, 1.0 - (abs(pt.x) / (an.PLATE_X / 2.0)) ** 4)
+            fy = max(0.0, 1.0 - (abs(pt.y - (an.Y_MIN + an.Y_MAX) / 2.0)
+                                 / (an.PLATE_Y / 2.0)) ** 4)
+            hs.append(an.height(pt.x, pt.y) * fx * fy)
+        ys = [pt.y for pt in pts]
+        lo, hi = min(ys), max(ys)
+        rz = [vc.rim_z(y, lo, hi) for y in ys]
+        # drop the tissue until it just touches the rim somewhere
+        off = max(h - r for h, r in zip(hs, rz))
+        gaps = [r - (h - off) for h, r in zip(hs, rz)]
+        mean = sum(gaps) / len(gaps)
+        worst = max(gaps)
+        leak = sum(1 for g in gaps if g > 1.0) / float(len(gaps)) * 100.0
+        return ("  |  SEAL gap mean %.2f max %.2f mm, off tissue %.0f%%"
+                % (mean, worst, leak))
+    except Exception as e:
+        return "  |  seal check failed: %s" % e
 
 
 _pending = [False]
@@ -103,6 +161,26 @@ def _deferred_rebuild():
     except Exception as e:
         print("Vacuum Cup: rebuild failed -", e)
     return None
+
+
+def on_insert_change(self, context):
+    """Show one insert, hide the other. No rebuild: both already exist.
+
+    This is only a shortcut for the eye icons in the outliner, which do
+    exactly the same thing.
+    """
+    want = str(self.INSERT).upper()
+    for name, kind in (("Cylinder", "CYLINDER"), ("Chamber", "CHAMBER")):
+        ob = bpy.data.objects.get(name)
+        if not ob:
+            continue
+        off = (kind != want)
+        ob.hide_viewport = off
+        ob.hide_render = off
+        try:
+            ob.hide_set(off)
+        except Exception:
+            pass
 
 
 def on_change(self, context):
@@ -128,6 +206,15 @@ def make_props():
             ann[name] = bpy.props.FloatProperty(
                 name=label, default=float(default), min=lo, max=hi,
                 step=10, precision=2, unit='NONE', update=on_change)
+    ann["INSERT"] = bpy.props.EnumProperty(
+        name="Insert",
+        description="Which clitoral part is fitted. Both use the same "
+                    "bore, seat and collar, so they are interchangeable",
+        items=[('CYLINDER', "Plain cylinder", "Straight tube, domed top"),
+               ('CHAMBER', "Corona chamber", "Shaft, groove and corona ring")],
+        default=str(getattr(vc, "INSERT", "CHAMBER")).upper()
+        if vc else 'CHAMBER',
+        update=on_insert_change)
     ann["auto_rebuild"] = bpy.props.BoolProperty(
         name="Auto rebuild", default=True,
         description="Rebuild as soon as a value changes. "
@@ -171,6 +258,7 @@ class VC_OT_rebuild(bpy.types.Operator):
         p = context.scene.vacuum_cup
         for name, _, _, _, _ in ALL:
             setattr(vc, name, getattr(p, name))
+        vc.INSERT = p.INSERT
         try:
             vc.main()
         except Exception as e:
@@ -183,9 +271,11 @@ class VC_OT_rebuild(bpy.types.Operator):
             if lt[0].x > rt[0].x:
                 gap = -abs(gap)
             p.build_count += 1
+            seal = seal_report(vc)
             p.last_report = ("build %d  |  swing %.0f deg  |  rear gap "
-                             "%.1f mm (%.2f in)"
-                             % (p.build_count, p.LEG_SWING, gap, gap / 25.4))
+                             "%.1f mm (%.2f in)%s"
+                             % (p.build_count, p.LEG_SWING, gap,
+                                gap / 25.4, seal))
         except Exception:
             p.last_report = "rebuilt"
         self.report({'INFO'}, "Rebuilt: " + p.last_report)
@@ -207,24 +297,29 @@ class VC_OT_reset(bpy.types.Operator):
 class VC_OT_export(bpy.types.Operator):
     bl_idname = "vacuumcup.export"
     bl_label = "Export STL"
-    bl_description = "Write Shell.stl and Cylinder.stl"
+    bl_description = "Write Shell.stl, Cylinder.stl and Chamber.stl"
 
     def execute(self, context):
         folder = bpy.path.abspath(context.scene.vacuum_cup.stl_dir)
         os.makedirs(folder, exist_ok=True)
         done = []
-        for name in ("Shell", "Cylinder"):
+        for name in ("Shell", "Cylinder", "Chamber"):
             ob = bpy.data.objects.get(name)
             if not ob:
                 continue
+            # a hidden object cannot be selected, so show it to export it
+            was_hidden = ob.hide_get()
+            ob.hide_set(False)
             for o in bpy.data.objects:
-                o.select_set(False)
+                if not o.hide_get():
+                    o.select_set(False)
             ob.select_set(True)
             context.view_layer.objects.active = ob
             path = os.path.join(folder, name + ".stl")
             bpy.ops.wm.stl_export(filepath=path,
                                   export_selected_objects=True,
                                   global_scale=1.0)
+            ob.hide_set(was_hidden)
             done.append(name)
         self.report({'INFO'}, "Exported: " + ", ".join(done))
         return {'FINISHED'}
@@ -254,6 +349,11 @@ class VC_PT_main(bpy.types.Panel):
         if not p.auto_rebuild:
             lay.label(text="Press Rebuild to apply changes", icon='INFO')
 
+        box = lay.box()
+        box.label(text="Clitoral insert")
+        box.prop(p, "INSERT", expand=True)
+        box.label(text="Both are built; this just shows one", icon='HIDE_OFF')
+
         for title, items in GROUPS:
             box = lay.box()
             box.label(text=title)
@@ -281,7 +381,7 @@ class VC_PT_readout(bpy.types.Panel):
         lay = self.layout
         box = lay.box()
         box.label(text=context.scene.vacuum_cup.last_report)
-        for name in ("Shell", "Cylinder"):
+        for name in ("Shell", "Cylinder", "Chamber"):
             ob = bpy.data.objects.get(name)
             box = lay.box()
             if not ob:
