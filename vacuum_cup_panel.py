@@ -63,6 +63,10 @@ GROUPS = [
         ("END_BULGE",    "Width swell",        1.0,   3.0, False),
         ("END_BULGE_H",  "Height swell",       1.0,   3.0, False),
         ("BULGE_START",  "Swell starts at",    2.0, 140.0, False),
+        ("BULB_STRAIGHTEN", "Turn back parallel", 0.0, 1.5, False),
+        ("BULB_OUT",     "Bulge outward",      0.0,   1.0, False),
+        ("BULB_ROUND",   "Roundness",          2.0,   4.0, False),
+        ("BULB_LENGTH",  "Dome length",        0.6,   2.0, False),
     ]),
     ("Cylinder", [
         ("CYL_OD",       "Outer diameter",    10.0,  60.0, False),
@@ -280,11 +284,7 @@ class VC_OT_rebuild(bpy.types.Operator):
             self.report({'ERROR'}, "Build failed: %s" % e)
             return {'CANCELLED'}
         try:
-            sts = vc.build_stations(vc.PATH_SEGS)
-            lt, rt = sts[0], sts[-1]
-            gap = (lt[0] - rt[0]).length - lt[2] - rt[2]
-            if lt[0].x > rt[0].x:
-                gap = -abs(gap)
+            gap = vc.rear_gap(vc.build_stations(vc.PATH_SEGS))
             p.build_count += 1
             seal = seal_report(vc)
             p.last_report = ("build %d  |  swing %.0f deg  |  rear gap "
