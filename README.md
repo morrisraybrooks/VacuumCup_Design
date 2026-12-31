@@ -4,7 +4,7 @@ Parametric **two-part** vacuum cup, modelled in Blender.
 
 A horseshoe **shell** that seals on the labia majora, and an **interchangeable
 clitoral insert** that drops through a bore at the front apex. Two separate
-vacuum zones, each with its own port. Ports are not modelled yet.
+vacuum zones, each with its own port.
 
 ## Part of the A-Contour system
 
@@ -17,13 +17,14 @@ alongside the older one-piece cup,
 [`hardware/cup/v6/`](https://github.com/morrisraybrooks/apps/tree/main/hardware/cup/v6)
 (cup_020), which is still the cup the controller is specified against.
 
-## Ports — still to do
+## Ports, seat and seal
 
-**Neither vacuum zone has a port yet.** Both parts are sealed solids, so
-nothing holds vacuum as it stands. [`PORTS.md`](PORTS.md) records what has to
-be added, the lumen and barb sizes it has to meet, and the one genuinely hard
-problem: the clitoral insert is meant to slide and turn, and a hose attached
-to it fights that.
+Each zone has a port with a 3 mm bore, and one O-ring seals the insert in the
+shell. The insert now drops in from above, and can be turned and lifted out.
+[`PORTS.md`](PORTS.md) has the sizes, the parts to buy and what is still to do.
+
+**Not ready to wear.** There is no hand-operated vent or relief valve yet, and
+nothing has been printed or pressure tested.
 
 ## Files
 
@@ -36,7 +37,8 @@ to it fights that.
 | `drawings/` | The original hand sketches. |
 | `stl/` | Exported meshes. |
 | `renders/` | Grey, clear-acrylic, tissue-fit and glans renders. |
-| `PORTS.md` | What the two vacuum ports need, and where they could go. |
+| `PORTS.md` | The ports, the seat and seal, parts to buy, what is still to do. |
+| `tools/build_stl.py` | Rebuilds the three STLs from the saved slider values, no window needed. |
 
 ## The two inserts
 
@@ -61,6 +63,11 @@ SEAL gap mean 0.71 max 3.74 mm, off tissue 28%     rim curved to fit
 seal figure as a way to compare one rim against another, not as an absolute.
 
 All dimensions are millimetres. Change a slider and the parts rebuild.
+
+The saved `vacuum_cup.blend`, `renders/`, `diagrams/` and `stl/LegCavity.stl`
+still show the cup before the ports. Press **Rebuild** to update the parts in
+Blender. To get the new seat and port sliders, open `vacuum_cup_panel.py` from
+disk in the Text Editor and run it.
 
 ## Drawings
 
@@ -90,9 +97,9 @@ regions in the drawings are sliced from. It needs `numpy`, `trimesh` and
 
 | | |
 |---|---|
-| Shell | 120.2 × 147.4 × 55.8 mm, 99.5 cm³ of material |
-| Leg zone air | 330.2 cm³ |
-| Corona insert | 38.0 × 38.0 × 75.8 mm, 30.2 cm³ inside |
-| Plain cylinder insert | 30.0 × 30.0 × 61.8 mm, 16.0 cm³ inside |
+| Shell | 120.2 × 147.4 × 55.8 mm, 104.3 cm³ of material |
+| Leg zone air | 330.2 cm³, measured before the hub was added, so slightly less now |
+| Corona insert | 38.0 × 38.0 × 79.8 mm, 30.2 cm³ inside |
+| Plain cylinder insert | 36.0 × 36.0 × 65.8 mm, 16.0 cm³ inside |
 | Open channel | 32.4 mm at the rear mouth, 15.5 mm at the middle |
 | Watertight | Shell, Cylinder and Chamber all pass, 0 non-manifold edges |

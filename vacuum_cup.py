@@ -9,7 +9,8 @@ Two parts, two separate vacuum zones (per the side-view drawing):
   PART 2  Cylinder     own sealed chamber, domed closed top, flared
                        rounded entry, collar that seals in the shell bore
 
-Ports are NOT modelled yet - that is the next step.
+Each zone has one port: a boss with a hole to tap 1/4-28 for a bought
+female Luer fitting. The insert drops in from above and one O-ring seals it.
 
 Everything is built from explicit vertex maths with bmesh, so the result is
 a closed manifold solid, not stacked bpy.ops primitives.
@@ -76,25 +77,42 @@ CYL_OD          = 25.40   # 1.0 in, as in your sketch
 CYL_ID          = 20.00   # clear bore
 CYL_LENGTH      = 76.20   # 3 in
 CYL_BASE_Z      = 6.0     # entry mouth sits this far above the body plane
+COLLAR_THICK    = 4.0     # with SEAT_GAP and BORE_CLEARANCE, only sets where
+SEAT_GAP        = 0.6     # the corona chamber starts to swell
 
 FLARE_OD        = 34.0    # flared entry mouth
 FLARE_HEIGHT    = 14.0
 
-# The collar seals where the cylinder passes through the shell roof.
-# The roof there is a saddle, so the collar's underside is cut straight
-# out of the shell's own outer surface and follows it exactly.
-COLLAR_OD       = 40.0    # must stay inside the band: 2 * HW_APEX
-COLLAR_THICK    = 4.0     # flange thickness, even all the way round
+# ---- Seat: how the insert fits and seals in the shell -------
+# The shell carries a round hub with a straight bore. The insert drops in
+# from ABOVE until its flat collar rests on the hub, and one O-ring in the
+# insert seals the bore. It can still be turned, lifted out and swapped.
+# The bore has to pass the flared mouth, so SEAT_BORE must exceed FLARE_OD.
+SEAT_BORE       = 30.4    # straight bore through the hub
+SEAT_OD         = 29.8    # band on the insert that runs in that bore
+SEAT_Z0         = 20.0    # underside of the hub
+SEAT_Z1         = 38.0    # top of the hub, clear of the roof all round
+HUB_WALL        = 3.5     # hub wall thickness
+SEAT_LEAD       = 1.0     # chamfer at the top of the bore, eases the ring in
+COLLAR_FLANGE_OD = 36.0   # flat collar that rests on the hub
+COLLAR_FLANGE_H = 3.0
 
-# ---- Retaining lip -----------------------------------------
-# A flat ring under the roof. The shell wall ends up loosely trapped
-# between the collar above and this lip below: the cylinder cannot pull
-# out, but it can still slide up and down by TRAVEL and be turned.
-SEAT_GAP        = 0.6     # collar sits this far proud of the roof, so the
-                          # two parts never share a surface
-LIP_OVERHANG    = 3.0     # how far the lip reaches past the bore
-LIP_THICK       = 3.0
-TRAVEL          = 4.0     # free slide before the lip catches the roof
+# O-ring: AS568-120, 25.07 mm inside, 2.62 mm section.
+ORING_GROOVE_OD = 26.1    # bottom of the groove
+ORING_GROOVE_W  = 3.6
+ORING_Z         = 27.0    # middle of the groove
+
+# ---- Ports -------------------------------------------------
+# Both are the same: a boss, a hole to tap 1/4-28 UNF for a bottom-sealing
+# female Luer, a shoulder for the fitting to seal on, then the bore.
+PORT_BORE       = 3.0     # lumen
+PORT_TAP_D      = 5.4     # tapping drill for 1/4-28
+PORT_TAP_DEPTH  = 7.0
+PORT_BOSS_OD    = 14.0
+PORT_BOSS_CLIT  = 4.0     # boss height above the top of the insert
+PORT_BOSS_LEG   = 6.5     # boss height above the shell roof
+LEG_PORT_X      = -32.0   # on the shoulder of the arch
+LEG_PORT_Y      = 84.0
 
 DOME_HEIGHT     = 12.0    # closed domed top
 TOP_WALL        = 6.0
@@ -121,7 +139,7 @@ CHAM_CLEAR      = 1.5     # gap above the collar before the shaft swells
 
 REV_SEGS        = 64      # revolve resolution
 
-BORE_CLEARANCE  = 0.15    # bore is this much larger than the collar shaft
+BORE_CLEARANCE  = 0.15    # see COLLAR_THICK
 
 
 # ============================================================
@@ -375,23 +393,33 @@ def build_shell():
     ob = mesh_from_faces("Shell", verts, faces)
     weld(ob)
 
-    # bore for the cylinder, straight down through the front apex
     apex_pt = path[apex_i][0]
+    at = (apex_pt.x, apex_pt.y)
+
+    # The leg port goes on before the hub, while the roof is still plain.
+    add_port(ob, *roof_point(ob, LEG_PORT_X, LEG_PORT_Y), PORT_BOSS_LEG, WALL)
+
+    # The roof is a saddle, so no level O-ring line lies in the bore wall all
+    # the way round. The hub gives it one.
+    hub_r = SEAT_BORE / 2.0 + HUB_WALL
+    hub = make_revolve(
+        "Hub",
+        [(0.0, SEAT_Z0), (hub_r - 1.0, SEAT_Z0), (hub_r, SEAT_Z0 + 1.0),
+         (hub_r, SEAT_Z1 - 0.5), (hub_r - 0.5, SEAT_Z1), (0.0, SEAT_Z1)],
+        REV_SEGS, offset=at)
+    boolean(ob, hub, 'UNION', "Add_hub")
+    bpy.data.objects.remove(hub, do_unlink=True)
+
+    # bore for the insert, straight down through the hub
     cut = make_revolve(
         "Bore_cut",
         [(0.0, -10.0),
-         (CYL_OD / 2.0 + BORE_CLEARANCE, -10.0),
-         (CYL_OD / 2.0 + BORE_CLEARANCE, HT_APEX + 20.0),
-         (0.0, HT_APEX + 20.0)],
-        REV_SEGS)
-    cut.location = (apex_pt.x, apex_pt.y, 0.0)
-    bpy.context.view_layer.update()
-
-    mod = ob.modifiers.new("Bore", 'BOOLEAN')
-    mod.operation = 'DIFFERENCE'
-    mod.solver = 'EXACT'
-    mod.object = cut
-    apply_modifier(ob, "Bore")
+         (SEAT_BORE / 2.0, -10.0),
+         (SEAT_BORE / 2.0, SEAT_Z1 - SEAT_LEAD),
+         (SEAT_BORE / 2.0 + SEAT_LEAD + 1.0, SEAT_Z1 + 1.0),
+         (0.0, SEAT_Z1 + 1.0)],
+        REV_SEGS, offset=at)
+    boolean(ob, cut, 'DIFFERENCE', "Bore")
     bpy.data.objects.remove(cut, do_unlink=True)
 
     weld(ob)
@@ -712,20 +740,11 @@ def boolean(ob, tool, op='DIFFERENCE', name="Bool"):
     bpy.data.meshes.remove(snapshot)
 
 
-def roof_underside_at_bore():
-    """Height of the cavity roof where the bore pierces it, at the apex."""
-    a_i = HW_APEX - WALL
-    b_i = HT_APEX - WALL
-    r = CYL_OD / 2.0 + BORE_CLEARANCE
-    inside = 1.0 - (r / a_i) ** 2
-    return b_i * math.sqrt(inside) if inside > 0.0 else 0.0
-
-
 def build_cylinder(at_xy, shell=None, kind=None, name=None):
     """Build one clitoral insert.
 
     kind "CHAMBER" gives the corona chamber, anything else the plain
-    cylinder. Both are seated on the same bore, seat and collar, so the
+    cylinder. Both have the same seat, O-ring, collar and port, so the
     scene can hold both at once and you simply hide the one you are not
     using.
     """
@@ -734,73 +753,83 @@ def build_cylinder(at_xy, shell=None, kind=None, name=None):
     prof = chamber_profile() if kind == "CHAMBER" else cylinder_profile()
     ob = make_revolve(name or "Cylinder", prof, REV_SEGS, offset=off)
 
-    # Collar = a layer of even thickness lying on the roof.
-    # Take the shell grown outward by COLLAR_THICK, subtract the shell
-    # itself, and keep only the ring-shaped patch around the bore.
-    reach = COLLAR_OD / 2.0 + 12.0
-    here = Vector((at_xy.x, at_xy.y, 0.0))
-    outer = build_roof_mass(grow=COLLAR_THICK, name="Roof_out",
-                            around=here, reach=reach)
-    inner = build_roof_mass(grow=SEAT_GAP, name="Roof_in",
-                            around=here, reach=reach)
-    bpy.context.view_layer.update()
-    boolean(outer, inner, 'DIFFERENCE', "Layer")
-    bpy.data.objects.remove(inner, do_unlink=True)
-
-
-    patch = make_revolve(
-        "Collar_patch",
-        [(0.0, -30.0), (COLLAR_OD / 2.0, -30.0),
-         (COLLAR_OD / 2.0, 90.0), (0.0, 90.0)],
+    # Seat band, O-ring groove and flat collar, in one ring. Its inside edge
+    # is buried in the wall of the insert.
+    band = SEAT_OD / 2.0
+    root = CYL_ID / 2.0 + 0.8
+    groove = ORING_GROOVE_OD / 2.0
+    g0 = ORING_Z - ORING_GROOVE_W / 2.0
+    g1 = ORING_Z + ORING_GROOVE_W / 2.0
+    lead = 0.5
+    seat = make_revolve(
+        "Seat",
+        [(root, SEAT_Z0 - (band - root)), (band, SEAT_Z0),
+         (band, g0), (groove, g0), (groove, g1), (band, g1),
+         (band, SEAT_Z1), (COLLAR_FLANGE_OD / 2.0, SEAT_Z1),
+         (COLLAR_FLANGE_OD / 2.0, SEAT_Z1 + COLLAR_FLANGE_H - lead),
+         (COLLAR_FLANGE_OD / 2.0 - lead, SEAT_Z1 + COLLAR_FLANGE_H),
+         (root, SEAT_Z1 + COLLAR_FLANGE_H)],
         REV_SEGS, offset=off)
-    boolean(outer, patch, 'INTERSECT', "Trim")
-    bpy.data.objects.remove(patch, do_unlink=True)
+    # On the chamber the inside widens behind the collar, so trim the ring to
+    # the filled outline first or it would stand proud inside the chamber.
+    hollow = make_revolve("Hollow", inside_outline(prof), REV_SEGS, offset=off)
+    boolean(seat, hollow, 'DIFFERENCE', "Trim_seat")
+    bpy.data.objects.remove(hollow, do_unlink=True)
+    boolean(ob, seat, 'UNION', "Add_seat")
+    bpy.data.objects.remove(seat, do_unlink=True)
 
-    # keep the bore clear. A hair wider than the bore itself, so the
-    # collar and the cylinder never share a surface when they are joined.
-    plug = make_revolve(
-        "Bore_keepout",
-        [(0.0, -30.0), (CYL_ID / 2.0 + 0.5, -30.0),
-         (CYL_ID / 2.0 + 0.5, 90.0), (0.0, 90.0)],
-        REV_SEGS, offset=off)
-    boolean(outer, plug, 'DIFFERENCE', "Open_bore")
-    bpy.data.objects.remove(plug, do_unlink=True)
-
-    blank = outer
-
-    # join the conformed collar onto the cylinder
-    boolean(ob, blank, 'UNION', "Add_collar")
-    bpy.data.objects.remove(blank, do_unlink=True)
-
-    # Retaining lip, a flat ring under the roof so it can still turn.
-    # At zero reach there is no lip to add: building one anyway makes a
-    # zero-width sliver that grazes the shaft and tears the mesh.
-    if LIP_OVERHANG < 0.05:
-        print("   lip: none (reach 0)")
-        weld(ob)
-        shade_smooth(ob)
-        return ob
-
-    lip_top = roof_underside_at_bore() - TRAVEL
-    lip_bot = lip_top - LIP_THICK
-    lip_r = CYL_OD / 2.0 + LIP_OVERHANG
-    print(f"   lip: top {lip_top:.1f} mm, outer radius {lip_r:.2f} mm, "
-          f"travel {TRAVEL:.1f} mm")
-    lip = make_revolve(
-        "Lip",
-        [(CYL_OD / 2.0 - 1.5, lip_bot + 0.8),
-         (lip_r - 0.8, lip_bot),
-         (lip_r, lip_bot + 0.8),
-         (lip_r, lip_top - 0.8),
-         (lip_r - 0.8, lip_top),
-         (CYL_OD / 2.0 - 1.5, lip_top - 0.8)],
-        REV_SEGS, offset=off)
-    boolean(ob, lip, 'UNION', "Add_lip")
-    bpy.data.objects.remove(lip, do_unlink=True)
+    top = max(z for _, z in prof)
+    add_port(ob, Vector((off[0], off[1], top)), Vector((0.0, 0.0, 1.0)),
+             PORT_BOSS_CLIT, TOP_WALL)
 
     weld(ob)
     shade_smooth(ob)
     return ob
+
+
+def inside_outline(prof):
+    """The air inside an insert as a closed (r, z) loop, a hair oversize so it
+    never shares a surface with the wall."""
+    top_i = max(range(len(prof)), key=lambda i: prof[i][1])
+    inner = [q for q in prof[top_i + 1:] if q[1] > CYL_BASE_Z + FLARE_HEIGHT - 0.01]
+    grow = 0.02
+    loop = [(0.0, inner[0][1] + grow)]
+    loop += [(r + grow if r > 1e-6 else 0.0, z) for r, z in inner[1:]]
+    loop.append((0.0, inner[-1][1]))
+    return loop
+
+
+def roof_point(ob, x, y):
+    """Point on the outside of the roof above (x, y), and the way it faces."""
+    bpy.context.view_layer.update()
+    ok, loc, nrm, _ = ob.ray_cast(Vector((x, y, 200.0)), Vector((0, 0, -1)))
+    if not ok:
+        raise ValueError("leg port at x %.1f y %.1f misses the shell" % (x, y))
+    return loc.copy(), nrm.normalized()
+
+
+def add_port(ob, at, out, boss, wall):
+    """Add a boss at `at` facing `out`, then drill it through `wall`."""
+    turn = Vector((0.0, 0.0, 1.0)).rotation_difference(out).to_matrix().to_4x4()
+    turn.translation = at
+    r, b = PORT_BOSS_OD / 2.0, PORT_BORE / 2.0
+    t = PORT_TAP_D / 2.0
+    sink = min(3.0, wall - 0.5)
+    lug = make_revolve(
+        "Boss", [(0.0, -sink), (r, -sink), (r, boss - 1.0),
+                 (r - 1.0, boss), (0.0, boss)], REV_SEGS)
+    shoulder = boss - PORT_TAP_DEPTH
+    drill = make_revolve(
+        "Drill",
+        [(0.0, -wall - 3.0), (b + 3.8, -wall - 3.0), (b, -wall + 0.8),
+         (b, shoulder), (t, shoulder), (t, boss - 0.5),
+         (t + 1.5, boss + 1.0), (0.0, boss + 1.0)], REV_SEGS)
+    for tool, op, name in ((lug, 'UNION', "Add_boss"),
+                           (drill, 'DIFFERENCE', "Drill_port")):
+        tool.data.transform(turn)
+        tool.data.update()
+        boolean(ob, tool, op, name)
+        bpy.data.objects.remove(tool, do_unlink=True)
 
 
 # ============================================================
@@ -930,7 +959,9 @@ def main():
     if "--" in argv and "--stl" in argv:
         outdir = argv[argv.index("--stl") + 1]
         os.makedirs(outdir, exist_ok=True)
-        for ob in (shell, cyl):
+        for ob in (shell, cyl, cham):
+            ob.hide_viewport = False
+            ob.hide_set(False)
             for o in bpy.data.objects:
                 o.select_set(False)
             ob.select_set(True)
