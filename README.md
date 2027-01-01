@@ -26,6 +26,15 @@ shell. The insert now drops in from above, and can be turned and lifted out.
 **Not ready to wear.** There is no hand-operated vent or relief valve yet, and
 nothing has been printed or pressure tested.
 
+## Leg ends
+
+Both legs sweep out into a round bulb, with the sealing rim unbroken all the
+way round. Until this version each end was pinched to a point, which left a
+5 mm nick in the rim and a wall 0.01 mm thick at the tip. The end wall is now
+at least 3.5 mm. The sliders are under **Bulbous leg ends**.
+
+![Before and after](renders/round_legs/before-after.png)
+
 ## Files
 
 | File | What it is |
@@ -64,10 +73,9 @@ seal figure as a way to compare one rim against another, not as an absolute.
 
 All dimensions are millimetres. Change a slider and the parts rebuild.
 
-The saved `vacuum_cup.blend`, `renders/`, `diagrams/` and `stl/LegCavity.stl`
-still show the cup before the ports. Press **Rebuild** to update the parts in
-Blender. To get the new seat and port sliders, open `vacuum_cup_panel.py` from
-disk in the Text Editor and run it.
+`vacuum_cup.blend` opens with the current cup already built. The other
+`renders/`, `diagrams/`, `stl/LegCavity.stl` and the leg volume below still
+show the cup before the ports and the round leg ends.
 
 ## Drawings
 
