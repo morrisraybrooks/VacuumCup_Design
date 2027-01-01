@@ -9,7 +9,8 @@ Two parts, two separate vacuum zones (per the side-view drawing):
   PART 2  Cylinder     own sealed chamber, domed closed top, flared
                        rounded entry, collar that seals in the shell bore
 
-Ports are NOT modelled yet - that is the next step.
+Each zone has one port: a boss with a hole to tap 1/4-28 for a bought
+female Luer fitting. The insert drops in from above and one O-ring seals it.
 
 Everything is built from explicit vertex maths with bmesh, so the result is
 a closed manifold solid, not stacked bpy.ops primitives.
@@ -64,37 +65,61 @@ PROFILE_SEGS    = 48      # steps around one cross-section arch
 
 # ---- Bulbous sealed leg ends -------------------------------
 # The channel must not be open at the rear or it cannot hold vacuum.
-# Each leg swells, then domes over into a closed rounded end that still
-# sits flat on the skin, so the sealing rim runs unbroken all the way round.
-END_BULGE       = 1.80    # how much wider the leg gets at the very end
+# Each leg sweeps out into a bulb, then domes over into a closed rounded
+# end that still sits flat on the skin, so the sealing rim runs unbroken.
+END_BULGE       = 1.80    # how much wider the leg gets at the bulb
 END_BULGE_H     = 1.375    # how much taller it gets, so the bulb is round in 3D
-BULGE_START     = 55.0    # mm forward of the rear end where the swell begins
-END_SEGS        = 16      # steps over the domed end cap
+BULGE_START     = 55.0    # y where the swell begins, forward of the bulb
+BULB_STRAIGHTEN = 0.60    # how far the leg turns back parallel at the bulb.
+                          # 0 = keeps slanting in by LEG_SWING, 1 = parallel
+BULB_OUT        = 0.20    # share of the extra width that goes outward,
+                          # 0 = same both sides, 1 = all of it
+BULB_ROUND      = 2.25    # shape of the bulb: 2 = plain ellipse (narrow
+                          # crown), higher = fuller, rounder shoulders
+BULB_LENGTH     = 1.05    # length of the dome as a share of the half-width
+END_SEGS        = 32      # steps over the domed end cap
 
 # ---- Cylinder ----------------------------------------------
 CYL_OD          = 25.40   # 1.0 in, as in your sketch
 CYL_ID          = 20.00   # clear bore
 CYL_LENGTH      = 76.20   # 3 in
 CYL_BASE_Z      = 6.0     # entry mouth sits this far above the body plane
+COLLAR_THICK    = 4.0     # with SEAT_GAP and BORE_CLEARANCE, only sets where
+SEAT_GAP        = 0.6     # the corona chamber starts to swell
 
 FLARE_OD        = 34.0    # flared entry mouth
 FLARE_HEIGHT    = 14.0
 
-# The collar seals where the cylinder passes through the shell roof.
-# The roof there is a saddle, so the collar's underside is cut straight
-# out of the shell's own outer surface and follows it exactly.
-COLLAR_OD       = 40.0    # must stay inside the band: 2 * HW_APEX
-COLLAR_THICK    = 4.0     # flange thickness, even all the way round
+# ---- Seat: how the insert fits and seals in the shell -------
+# The shell carries a round hub with a straight bore. The insert drops in
+# from ABOVE until its flat collar rests on the hub, and one O-ring in the
+# insert seals the bore. It can still be turned, lifted out and swapped.
+# The bore has to pass the flared mouth, so SEAT_BORE must exceed FLARE_OD.
+SEAT_BORE       = 30.4    # straight bore through the hub
+SEAT_OD         = 29.8    # band on the insert that runs in that bore
+SEAT_Z0         = 20.0    # underside of the hub
+SEAT_Z1         = 38.0    # top of the hub, clear of the roof all round
+HUB_WALL        = 3.5     # hub wall thickness
+SEAT_LEAD       = 1.0     # chamfer at the top of the bore, eases the ring in
+COLLAR_FLANGE_OD = 36.0   # flat collar that rests on the hub
+COLLAR_FLANGE_H = 3.0
 
-# ---- Retaining lip -----------------------------------------
-# A flat ring under the roof. The shell wall ends up loosely trapped
-# between the collar above and this lip below: the cylinder cannot pull
-# out, but it can still slide up and down by TRAVEL and be turned.
-SEAT_GAP        = 0.6     # collar sits this far proud of the roof, so the
-                          # two parts never share a surface
-LIP_OVERHANG    = 3.0     # how far the lip reaches past the bore
-LIP_THICK       = 3.0
-TRAVEL          = 4.0     # free slide before the lip catches the roof
+# O-ring: AS568-120, 25.07 mm inside, 2.62 mm section.
+ORING_GROOVE_OD = 26.1    # bottom of the groove
+ORING_GROOVE_W  = 3.6
+ORING_Z         = 27.0    # middle of the groove
+
+# ---- Ports -------------------------------------------------
+# Both are the same: a boss, a hole to tap 1/4-28 UNF for a bottom-sealing
+# female Luer, a shoulder for the fitting to seal on, then the bore.
+PORT_BORE       = 3.0     # lumen
+PORT_TAP_D      = 5.4     # tapping drill for 1/4-28
+PORT_TAP_DEPTH  = 7.0
+PORT_BOSS_OD    = 14.0
+PORT_BOSS_CLIT  = 4.0     # boss height above the top of the insert
+PORT_BOSS_LEG   = 6.5     # boss height above the shell roof
+LEG_PORT_X      = -32.0   # on the shoulder of the arch
+LEG_PORT_Y      = 84.0
 
 DOME_HEIGHT     = 12.0    # closed domed top
 TOP_WALL        = 6.0
@@ -121,7 +146,7 @@ CHAM_CLEAR      = 1.5     # gap above the collar before the shaft swells
 
 REV_SEGS        = 64      # revolve resolution
 
-BORE_CLEARANCE  = 0.15    # bore is this much larger than the collar shaft
+BORE_CLEARANCE  = 0.15    # see COLLAR_THICK
 
 
 # ============================================================
@@ -131,6 +156,17 @@ BORE_CLEARANCE  = 0.15    # bore is this much larger than the collar shaft
 def smoothstep(t):
     t = max(0.0, min(1.0, t))
     return t * t * (3.0 - 2.0 * t)
+
+
+def smootherstep(t):
+    """Like smoothstep, but the curvature starts and ends at zero too, so a
+    sweep built on it runs into the next surface without a visible corner."""
+    t = max(0.0, min(1.0, t))
+    return t * t * t * (t * (6.0 * t - 15.0) + 10.0)
+
+
+def spow(v, e):
+    return math.copysign(abs(v) ** e, v)
 
 
 def mesh_from_faces(name, verts, faces):
@@ -168,111 +204,85 @@ def manifold_report(ob):
 # PART 1 : SHELL
 # ============================================================
 
-def arch_profile(half_width, height, wall, segs):
+def arch_profile(half_width, height, wall, segs, power=2.0):
     """
-    One closed cross-section of the channel, in local (x, z).
+    The two sides of one cross-section, in local (x, z): (outer, inner),
+    each running left foot -> over the top -> right foot.
 
-    Centreline is a half-ellipse from (-hw,0) over (0,h) to (+hw,0).
-    The returned loop is that centreline offset +/- wall/2, with a
-    semicircular round-over at each foot so no sharp edge touches skin.
+    Centreline is a half-ellipse from (-hw,0) over (0,h) to (+hw,0), or a
+    fuller superellipse when power is above 2, offset +/- wall/2.
     """
-    # thin the wall down on tiny sections, so the bulb can taper all the
-    # way to nothing instead of being chopped off while still 4 mm across
-    t = min(wall / 2.0, half_width * 0.45, height * 0.45)
+    t = wall / 2.0
     hw_c = max(half_width - t, 0.01)   # centreline half-width
     h_c = max(height - t, 0.01)        # centreline height
 
-    # centreline, left foot -> over the top -> right foot
-    cl = []
+    e = 2.0 / power
+    outer, inner = [], []
     for i in range(segs + 1):
         a = math.pi * (1.0 - i / segs)      # pi .. 0
-        cl.append(Vector((hw_c * math.cos(a), h_c * math.sin(a))))
-
-    # outward normals
-    nor = []
-    for i in range(len(cl)):
-        if i == 0:
-            tan = cl[1] - cl[0]
-        elif i == len(cl) - 1:
-            tan = cl[-1] - cl[-2]
-        else:
-            tan = cl[i + 1] - cl[i - 1]
-        tan.normalize()
-        nor.append(Vector((-tan.y, tan.x)))   # points away from centre
-
-    outer = [cl[i] + nor[i] * t for i in range(len(cl))]
-    inner = [cl[i] - nor[i] * t for i in range(len(cl))]
-
-    # round foot caps, half circle about each centreline endpoint
-    cap_segs = 10
-
-    def cap(centre, from_pt, to_pt):
-        a0 = math.atan2((from_pt - centre).y, (from_pt - centre).x)
-        a1 = math.atan2((to_pt - centre).y, (to_pt - centre).x)
-        # sweep the short way downward (through negative z)
-        while a1 > a0:
-            a1 -= 2 * math.pi
-        pts = []
-        for i in range(1, cap_segs):
-            a = a0 + (a1 - a0) * i / cap_segs
-            pts.append(centre + Vector((math.cos(a), math.sin(a))) * t)
-        return pts
-
-    loop = []
-    loop += outer                                   # left foot -> right foot
-    loop += cap(cl[-1], outer[-1], inner[-1])       # round the right foot
-    loop += list(reversed(inner))                   # back along the inside
-    loop += cap(cl[0], inner[0], outer[0])          # round the left foot
-    return loop
+        c, s = math.cos(a), max(0.0, math.sin(a))
+        if i in (0, segs):
+            s = 0.0
+        x, z = spow(c, e), s ** e
+        # outward normal, from the gradient of |x/a|^n + |z/b|^n
+        n = Vector((spow(x, power - 1.0) / hw_c, z ** (power - 1.0) / h_c))
+        n.normalize()
+        mid = Vector((hw_c * x, h_c * z))
+        outer.append(mid + n * t)
+        inner.append(mid - n * t)
+    return outer, inner
 
 
 def build_stations(segs):
     """
-    Every cross-section along the shell, as (point, normal, half_width, height).
+    Every cross-section along the shell, from the left bulb round to the
+    right one, as (point, normal, half_width, height, power).
 
-    Centreline is a horseshoe in XY: rear ends at y=0, gap faces -Y.
-    The band is fat and tall at the front apex, slimmer down the legs,
-    then swells again and domes over into a closed bulbous rear end.
+    Centreline is a horseshoe in XY, gap facing -Y. The band is fat and tall
+    at the front apex, slimmer down the legs, then swells into a bulb. The
+    domed ends beyond the first and last station are added by sweep_rows().
     """
-    main = []
-
     arc_len = math.pi * PATH_RADIUS
     total = LEG_LENGTH * 2 + arc_len
     n_leg = max(3, int(segs * LEG_LENGTH / total))
     n_arc = segs - 2 * n_leg
 
-    # Legs pivot about their root, where they meet the front arch.
-    th = math.radians(LEG_SWING)
-    ct, st = math.cos(th), math.sin(th)
-
     # The front arch grows by the swing angle at each end, so the legs
     # leave it exactly tangent. Without that there is a kink at the joint
     # and the swept rings cross each other.
+    th = math.radians(LEG_SWING)
     cy = LEG_LENGTH
-    root_l = Vector((-PATH_RADIUS * ct, cy - PATH_RADIUS * st, 0.0))
-    root_r = Vector((PATH_RADIUS * ct, cy - PATH_RADIUS * st, 0.0))
-    dir_l = Vector((st, -ct, 0.0))      # left leg runs this way, rearward
-    dir_r = Vector((-st, -ct, 0.0))
 
-    # left leg, rear -> forward
-    for i in range(n_leg):
-        d = LEG_LENGTH * (1.0 - i / n_leg)
-        main.append((root_l + dir_l * d, Vector((-ct, -st, 0.0))))
+    # Right leg, forward -> rear. It leaves the arch at the swing angle and
+    # curves back toward parallel, which is what gives the inside edge a
+    # sweep and lets the outside of the bulb stand out.
+    leg = []
+    p = Vector((PATH_RADIUS * math.cos(th), cy - PATH_RADIUS * math.sin(th), 0.0))
+    sub = 8
+    ds = LEG_LENGTH / (n_leg * sub)
+    for i in range(n_leg * sub):
+        u = (i + 0.5) / (n_leg * sub)
+        h = th * (1.0 - BULB_STRAIGHTEN * smootherstep(u))
+        p = p + Vector((-math.sin(h), -math.cos(h), 0.0)) * ds
+        if (i + 1) % sub == 0:
+            u = (i + 1) / (n_leg * sub)
+            h = th * (1.0 - BULB_STRAIGHTEN * smootherstep(u))
+            leg.append((p.copy(), Vector((math.cos(h), -math.sin(h), 0.0))))
 
-    # front arch, swept through pi + 2 * swing so both ends stay tangent
+    # The arch, swept through pi + 2 * swing so both ends stay tangent. The
+    # left half mirrors the right exactly.
     span = math.pi + 2.0 * th
+    main = [(Vector((-q.x, q.y, 0.0)), Vector((-n.x, n.y, 0.0)))
+            for q, n in reversed(leg)]
     for i in range(n_arc + 1):
         a = (math.pi + th) - span * i / n_arc
         nx, ny = math.cos(a), math.sin(a)
         main.append((Vector((PATH_RADIUS * nx, cy + PATH_RADIUS * ny, 0.0)),
                      Vector((nx, ny, 0.0))))
-
-    # right leg, forward -> rear
-    for i in range(1, n_leg + 1):
-        d = LEG_LENGTH * i / n_leg
-        main.append((root_r + dir_r * d, Vector((ct, -st, 0.0))))
+    main += leg
 
     apex_i = max(range(len(main)), key=lambda i: main[i][0].y)
+    y_end = main[-1][0].y
 
     stations = []
     for i, (pt, nrm) in enumerate(main):
@@ -281,36 +291,68 @@ def build_stations(segs):
         hw = HW_REAR + (HW_APEX - HW_REAR) * f
         ht = HT_REAR + (HT_APEX - HT_REAR) * f
 
-        # swell toward the rear so the ends read as bulbs, not cut tubes
-        if pt.y < BULGE_START:
-            g = smoothstep((BULGE_START - pt.y) / BULGE_START)
-            hw_b = hw * (1.0 + (END_BULGE - 1.0) * g)
-            ht *= 1.0 + (END_BULGE_H - 1.0) * g
-            # push the centreline outward by half the extra width, so the bulb
-            # grows mostly outward and the rear gap stays open
-            pt = pt + nrm * ((hw_b - hw) * 0.5)
-            hw = hw_b
+        # Swell toward the rear. Full size is reached at the last station,
+        # where the dome takes over, not part way along the leg.
+        g = smootherstep((BULGE_START - pt.y) / max(1.0, BULGE_START - y_end))
+        hw_b = hw * (1.0 + (END_BULGE - 1.0) * g)
+        ht *= 1.0 + (END_BULGE_H - 1.0) * g
+        pt = pt + nrm * ((hw_b - hw) * BULB_OUT)
+        stations.append((pt, nrm, hw_b, ht, 2.0 + (BULB_ROUND - 2.0) * g))
+    return stations
 
-        stations.append((pt, nrm, hw, ht))
 
-    # domed, closed, bulbous cap on each leg end, bulging along the leg
-    def apse(station, along):
-        pt, nrm, hw, ht = station
+def rear_gap(stations):
+    """Narrowest open width between the legs, negative if they touch."""
+    n = len(stations) // 3
+    return 2.0 * min(pt.x - nrm.x * hw
+                     for pt, nrm, hw, _, _ in stations[-n:])
+
+
+def sweep_rows():
+    """
+    The shell's skin as rows of (outer, inner) 3D points, dome included.
+
+    The outside and the inside each get their OWN dome, the inside one
+    shorter by the wall. Shrinking the whole cross-section to a point
+    instead pinches the wall to nothing at the tip and leaves a nick there.
+    """
+    path = build_stations(PATH_SEGS)
+    y_lo = min(st[0].y for st in path) - path[0][2] * BULB_LENGTH
+    y_hi = max(st[0].y for st in path)
+
+    def place(st, prof, along, push, scale):
+        pt, nrm = st[0], st[1]
+        row = []
+        for q in prof:
+            v = pt + along * push + nrm * (q.x * scale)
+            v.z = q.y * scale + rim_z(v.y, y_lo, y_hi)
+            row.append(v)
+        return row
+
+    rows = []
+    zero = Vector((0.0, 0.0, 0.0))
+    for st in path:
+        o, i = arch_profile(st[2], st[3], WALL, PROFILE_SEGS, st[4])
+        rows.append((place(st, o, zero, 0.0, 1.0), place(st, i, zero, 0.0, 1.0)))
+
+    def dome(st, along):
+        _, _, hw, ht, power = st
+        length = hw * BULB_LENGTH
+        o, i = arch_profile(hw, ht, WALL, PROFILE_SEGS, power)
+        e = 2.0 / power
         out = []
-        for i in range(1, END_SEGS + 1):
-            phi = (math.pi / 2.0) * i / END_SEGS
-            sc = math.cos(phi)
-            if hw * sc < 0.08 or ht * sc < 0.08:
-                break
-            p = pt + along * (hw * math.sin(phi))
-            out.append((p, nrm, hw * sc, ht * sc))
+        for k in range(1, END_SEGS + 1):
+            phi = (math.pi / 2.0) * k / END_SEGS
+            sc = math.cos(phi) ** e if k < END_SEGS else 0.0
+            go = math.sin(phi) ** e
+            out.append((place(st, o, along, length * go, sc),
+                        place(st, i, along, (length - WALL) * go, sc)))
         return out
 
-    left_out = dir_l       # carry straight on past the left tip
-    right_out = dir_r      # and past the right tip
-    head = list(reversed(apse(stations[0], left_out)))
-    tail = apse(stations[-1], right_out)
-    return head + stations + tail
+    first, last = path[0], path[-1]
+    head = dome(first, Vector((-first[1].y, first[1].x, 0.0)))
+    tail = dome(last, Vector((last[1].y, -last[1].x, 0.0)))
+    return list(reversed(head)) + rows + tail, path
 
 
 def rim_z(y, y_lo, y_hi):
@@ -326,72 +368,85 @@ def rim_z(y, y_lo, y_hi):
     return RIM_REAR_Z + (RIM_APEX_Z - RIM_REAR_Z) * t
 
 
-def build_shell():
-    path = build_stations(PATH_SEGS)
-    n_path = len(path)
-
-    # apex is the point with the largest y
-    apex_i = max(range(n_path), key=lambda i: path[i][0].y)
-
-    ys = [pt.y for (pt, _, _, _) in path]
-    y_lo, y_hi = min(ys), max(ys)
-
-    rings = []
-    for (pt, nrm, hw, ht) in path:
-        prof = arch_profile(hw, ht, WALL, PROFILE_SEGS)
-        dz = rim_z(pt.y, y_lo, y_hi)
-        ring = [pt + nrm * p.x + Vector((0.0, 0.0, p.y + dz)) for p in prof]
-        rings.append(ring)
-
-    m = len(rings[0])
-    verts = []
-    for r in rings:
-        verts.extend(r)
-
+def loft(name, loops):
+    """Skin a run of closed loops. Points that coincide are merged, so a
+    loop may collapse to a line at either end."""
+    m = len(loops[0])
+    verts = [v for r in loops for v in r]
     faces = []
-    for i in range(n_path - 1):
-        a = i * m
-        b = (i + 1) * m
+    for i in range(len(loops) - 1):
+        a, b = i * m, (i + 1) * m
         for j in range(m):
             k = (j + 1) % m
             faces.append([a + j, a + k, b + k, b + j])
+    bm = bmesh.new()
+    vs = [bm.verts.new(v) for v in verts]
+    for f in faces:
+        bm.faces.new([vs[j] for j in f])
+    # Each dome ends on the rim itself: its last loop is one arc walked out
+    # and back, which this closes up without a point or a nick.
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
 
-    # Close each rear end to a single point rather than a flat disc,
-    # so the bulb finishes smoothly with no nick or sharp rim.
-    def tip(ring_idx, flip):
-        base = ring_idx * m
-        ring = [verts[base + j] for j in range(m)]
-        c = sum(ring, Vector((0.0, 0.0, 0.0))) / float(m)
-        verts.append(c)
-        apex = len(verts) - 1
-        for j in range(m):
-            k = (j + 1) % m
-            f = [base + j, base + k, apex]
-            faces.append(list(reversed(f)) if flip else f)
 
-    tip(0, True)
-    tip(n_path - 1, False)
+def build_shell():
+    rows, path = sweep_rows()
+    apex_i = max(range(len(path)), key=lambda i: path[i][0].y)
 
-    ob = mesh_from_faces("Shell", verts, faces)
+    cap_segs = 10
+
+    def foot(a, b):
+        """Round the bottom of the wall from a to b, ends left out."""
+        mid, half = (a + b) / 2.0, (a - b) / 2.0
+        pts = []
+        for i in range(1, cap_segs):
+            t = math.pi * i / cap_segs
+            q = mid + half * math.cos(t)
+            q.z -= FOOT_RADIUS * math.sin(t)
+            pts.append(q)
+        return pts
+
+    loops = []
+    for outer, inner in rows:
+        loops.append(outer + foot(outer[-1], inner[-1])
+                     + list(reversed(inner)) + foot(inner[0], outer[0]))
+
+    ob = loft("Shell", loops)
     weld(ob)
 
-    # bore for the cylinder, straight down through the front apex
     apex_pt = path[apex_i][0]
+    at = (apex_pt.x, apex_pt.y)
+
+    # The leg port goes on before the hub, while the roof is still plain.
+    add_port(ob, *roof_point(ob, LEG_PORT_X, LEG_PORT_Y), PORT_BOSS_LEG, WALL)
+
+    # The roof is a saddle, so no level O-ring line lies in the bore wall all
+    # the way round. The hub gives it one.
+    hub_r = SEAT_BORE / 2.0 + HUB_WALL
+    hub = make_revolve(
+        "Hub",
+        [(0.0, SEAT_Z0), (hub_r - 1.0, SEAT_Z0), (hub_r, SEAT_Z0 + 1.0),
+         (hub_r, SEAT_Z1 - 0.5), (hub_r - 0.5, SEAT_Z1), (0.0, SEAT_Z1)],
+        REV_SEGS, offset=at)
+    boolean(ob, hub, 'UNION', "Add_hub")
+    bpy.data.objects.remove(hub, do_unlink=True)
+
+    # bore for the insert, straight down through the hub
     cut = make_revolve(
         "Bore_cut",
         [(0.0, -10.0),
-         (CYL_OD / 2.0 + BORE_CLEARANCE, -10.0),
-         (CYL_OD / 2.0 + BORE_CLEARANCE, HT_APEX + 20.0),
-         (0.0, HT_APEX + 20.0)],
-        REV_SEGS)
-    cut.location = (apex_pt.x, apex_pt.y, 0.0)
-    bpy.context.view_layer.update()
-
-    mod = ob.modifiers.new("Bore", 'BOOLEAN')
-    mod.operation = 'DIFFERENCE'
-    mod.solver = 'EXACT'
-    mod.object = cut
-    apply_modifier(ob, "Bore")
+         (SEAT_BORE / 2.0, -10.0),
+         (SEAT_BORE / 2.0, SEAT_Z1 - SEAT_LEAD),
+         (SEAT_BORE / 2.0 + SEAT_LEAD + 1.0, SEAT_Z1 + 1.0),
+         (0.0, SEAT_Z1 + 1.0)],
+        REV_SEGS, offset=at)
+    boolean(ob, cut, 'DIFFERENCE', "Bore")
     bpy.data.objects.remove(cut, do_unlink=True)
 
     weld(ob)
@@ -602,72 +657,19 @@ def chamber_profile():
     return p
 
 
-def build_roof_mass(grow=0.0, name="Roof_mass", around=None, reach=0.0):
+def build_roof_mass(name="Roof_mass"):
     """
     A solid blob with the same outer surface as the shell, filled in and
-    extended below the rim. Used only as a boolean tool: subtracting it
-    from a collar blank leaves a collar whose underside is an exact
-    negative of the shell roof.
+    extended below the rim. Used only as a boolean tool, by
+    tools/export_leg_cavity.py.
     """
-    path = build_stations(PATH_SEGS)
-
-    # Only the stretch near the bore is ever needed. Keeping the far legs
-    # out of it matters: once they swing close together the full sweep
-    # self-intersects, and that wrecks the collar booleans.
-    if around is not None:
-        keep = [i for i, st in enumerate(path)
-                if (st[0] - around).length <= reach]
-        if keep:
-            path = path[min(keep):max(keep) + 1]
-
-    n_path = len(path)
     deep = -20.0
-
-    rings = []
-    for (pt, nrm, hw, ht) in path:
-        hw += grow
-        ht += grow
-        t = WALL / 2.0
-        hw_c, h_c = hw - t, ht - t
-        loop = []
-        segs = PROFILE_SEGS
-        cl, nor = [], []
-        for i in range(segs + 1):
-            a = math.pi * (1.0 - i / segs)
-            cl.append(Vector((hw_c * math.cos(a), h_c * math.sin(a))))
-        for i in range(len(cl)):
-            if i == 0:
-                tan = cl[1] - cl[0]
-            elif i == len(cl) - 1:
-                tan = cl[-1] - cl[-2]
-            else:
-                tan = cl[i + 1] - cl[i - 1]
-            tan.normalize()
-            nor.append(Vector((-tan.y, tan.x)))
-        outer = [cl[i] + nor[i] * t for i in range(len(cl))]
-        loop += outer
-        loop.append(Vector((outer[-1].x, deep)))      # down
-        loop.append(Vector((outer[0].x, deep)))       # across the bottom
-        ring = [pt + nrm * q.x + Vector((0.0, 0.0, q.y)) for q in loop]
-        rings.append(ring)
-
-    m = len(rings[0])
-    verts = []
-    for r in rings:
-        verts.extend(r)
-    faces = []
-    for i in range(n_path - 1):
-        a, b = i * m, (i + 1) * m
-        for j in range(m):
-            k = (j + 1) % m
-            faces.append([a + j, a + k, b + k, b + j])
-    faces.append(list(reversed(range(0, m))))
-    last = (n_path - 1) * m
-    faces.append(list(range(last, last + m)))
-
-    ob = mesh_from_faces(name, verts, faces)
-    weld(ob)
-    return ob
+    loops = []
+    for outer, _ in sweep_rows()[0]:
+        lo, hi = outer[0].copy(), outer[-1].copy()
+        lo.z = hi.z = deep
+        loops.append(outer + [hi, lo])
+    return loft(name, loops)
 
 
 def _bad_edges(ob):
@@ -712,20 +714,11 @@ def boolean(ob, tool, op='DIFFERENCE', name="Bool"):
     bpy.data.meshes.remove(snapshot)
 
 
-def roof_underside_at_bore():
-    """Height of the cavity roof where the bore pierces it, at the apex."""
-    a_i = HW_APEX - WALL
-    b_i = HT_APEX - WALL
-    r = CYL_OD / 2.0 + BORE_CLEARANCE
-    inside = 1.0 - (r / a_i) ** 2
-    return b_i * math.sqrt(inside) if inside > 0.0 else 0.0
-
-
 def build_cylinder(at_xy, shell=None, kind=None, name=None):
     """Build one clitoral insert.
 
     kind "CHAMBER" gives the corona chamber, anything else the plain
-    cylinder. Both are seated on the same bore, seat and collar, so the
+    cylinder. Both have the same seat, O-ring, collar and port, so the
     scene can hold both at once and you simply hide the one you are not
     using.
     """
@@ -734,73 +727,83 @@ def build_cylinder(at_xy, shell=None, kind=None, name=None):
     prof = chamber_profile() if kind == "CHAMBER" else cylinder_profile()
     ob = make_revolve(name or "Cylinder", prof, REV_SEGS, offset=off)
 
-    # Collar = a layer of even thickness lying on the roof.
-    # Take the shell grown outward by COLLAR_THICK, subtract the shell
-    # itself, and keep only the ring-shaped patch around the bore.
-    reach = COLLAR_OD / 2.0 + 12.0
-    here = Vector((at_xy.x, at_xy.y, 0.0))
-    outer = build_roof_mass(grow=COLLAR_THICK, name="Roof_out",
-                            around=here, reach=reach)
-    inner = build_roof_mass(grow=SEAT_GAP, name="Roof_in",
-                            around=here, reach=reach)
-    bpy.context.view_layer.update()
-    boolean(outer, inner, 'DIFFERENCE', "Layer")
-    bpy.data.objects.remove(inner, do_unlink=True)
-
-
-    patch = make_revolve(
-        "Collar_patch",
-        [(0.0, -30.0), (COLLAR_OD / 2.0, -30.0),
-         (COLLAR_OD / 2.0, 90.0), (0.0, 90.0)],
+    # Seat band, O-ring groove and flat collar, in one ring. Its inside edge
+    # is buried in the wall of the insert.
+    band = SEAT_OD / 2.0
+    root = CYL_ID / 2.0 + 0.8
+    groove = ORING_GROOVE_OD / 2.0
+    g0 = ORING_Z - ORING_GROOVE_W / 2.0
+    g1 = ORING_Z + ORING_GROOVE_W / 2.0
+    lead = 0.5
+    seat = make_revolve(
+        "Seat",
+        [(root, SEAT_Z0 - (band - root)), (band, SEAT_Z0),
+         (band, g0), (groove, g0), (groove, g1), (band, g1),
+         (band, SEAT_Z1), (COLLAR_FLANGE_OD / 2.0, SEAT_Z1),
+         (COLLAR_FLANGE_OD / 2.0, SEAT_Z1 + COLLAR_FLANGE_H - lead),
+         (COLLAR_FLANGE_OD / 2.0 - lead, SEAT_Z1 + COLLAR_FLANGE_H),
+         (root, SEAT_Z1 + COLLAR_FLANGE_H)],
         REV_SEGS, offset=off)
-    boolean(outer, patch, 'INTERSECT', "Trim")
-    bpy.data.objects.remove(patch, do_unlink=True)
+    # On the chamber the inside widens behind the collar, so trim the ring to
+    # the filled outline first or it would stand proud inside the chamber.
+    hollow = make_revolve("Hollow", inside_outline(prof), REV_SEGS, offset=off)
+    boolean(seat, hollow, 'DIFFERENCE', "Trim_seat")
+    bpy.data.objects.remove(hollow, do_unlink=True)
+    boolean(ob, seat, 'UNION', "Add_seat")
+    bpy.data.objects.remove(seat, do_unlink=True)
 
-    # keep the bore clear. A hair wider than the bore itself, so the
-    # collar and the cylinder never share a surface when they are joined.
-    plug = make_revolve(
-        "Bore_keepout",
-        [(0.0, -30.0), (CYL_ID / 2.0 + 0.5, -30.0),
-         (CYL_ID / 2.0 + 0.5, 90.0), (0.0, 90.0)],
-        REV_SEGS, offset=off)
-    boolean(outer, plug, 'DIFFERENCE', "Open_bore")
-    bpy.data.objects.remove(plug, do_unlink=True)
-
-    blank = outer
-
-    # join the conformed collar onto the cylinder
-    boolean(ob, blank, 'UNION', "Add_collar")
-    bpy.data.objects.remove(blank, do_unlink=True)
-
-    # Retaining lip, a flat ring under the roof so it can still turn.
-    # At zero reach there is no lip to add: building one anyway makes a
-    # zero-width sliver that grazes the shaft and tears the mesh.
-    if LIP_OVERHANG < 0.05:
-        print("   lip: none (reach 0)")
-        weld(ob)
-        shade_smooth(ob)
-        return ob
-
-    lip_top = roof_underside_at_bore() - TRAVEL
-    lip_bot = lip_top - LIP_THICK
-    lip_r = CYL_OD / 2.0 + LIP_OVERHANG
-    print(f"   lip: top {lip_top:.1f} mm, outer radius {lip_r:.2f} mm, "
-          f"travel {TRAVEL:.1f} mm")
-    lip = make_revolve(
-        "Lip",
-        [(CYL_OD / 2.0 - 1.5, lip_bot + 0.8),
-         (lip_r - 0.8, lip_bot),
-         (lip_r, lip_bot + 0.8),
-         (lip_r, lip_top - 0.8),
-         (lip_r - 0.8, lip_top),
-         (CYL_OD / 2.0 - 1.5, lip_top - 0.8)],
-        REV_SEGS, offset=off)
-    boolean(ob, lip, 'UNION', "Add_lip")
-    bpy.data.objects.remove(lip, do_unlink=True)
+    top = max(z for _, z in prof)
+    add_port(ob, Vector((off[0], off[1], top)), Vector((0.0, 0.0, 1.0)),
+             PORT_BOSS_CLIT, TOP_WALL)
 
     weld(ob)
     shade_smooth(ob)
     return ob
+
+
+def inside_outline(prof):
+    """The air inside an insert as a closed (r, z) loop, a hair oversize so it
+    never shares a surface with the wall."""
+    top_i = max(range(len(prof)), key=lambda i: prof[i][1])
+    inner = [q for q in prof[top_i + 1:] if q[1] > CYL_BASE_Z + FLARE_HEIGHT - 0.01]
+    grow = 0.02
+    loop = [(0.0, inner[0][1] + grow)]
+    loop += [(r + grow if r > 1e-6 else 0.0, z) for r, z in inner[1:]]
+    loop.append((0.0, inner[-1][1]))
+    return loop
+
+
+def roof_point(ob, x, y):
+    """Point on the outside of the roof above (x, y), and the way it faces."""
+    bpy.context.view_layer.update()
+    ok, loc, nrm, _ = ob.ray_cast(Vector((x, y, 200.0)), Vector((0, 0, -1)))
+    if not ok:
+        raise ValueError("leg port at x %.1f y %.1f misses the shell" % (x, y))
+    return loc.copy(), nrm.normalized()
+
+
+def add_port(ob, at, out, boss, wall):
+    """Add a boss at `at` facing `out`, then drill it through `wall`."""
+    turn = Vector((0.0, 0.0, 1.0)).rotation_difference(out).to_matrix().to_4x4()
+    turn.translation = at
+    r, b = PORT_BOSS_OD / 2.0, PORT_BORE / 2.0
+    t = PORT_TAP_D / 2.0
+    sink = min(3.0, wall - 0.5)
+    lug = make_revolve(
+        "Boss", [(0.0, -sink), (r, -sink), (r, boss - 1.0),
+                 (r - 1.0, boss), (0.0, boss)], REV_SEGS)
+    shoulder = boss - PORT_TAP_DEPTH
+    drill = make_revolve(
+        "Drill",
+        [(0.0, -wall - 3.0), (b + 3.8, -wall - 3.0), (b, -wall + 0.8),
+         (b, shoulder), (t, shoulder), (t, boss - 0.5),
+         (t + 1.5, boss + 1.0), (0.0, boss + 1.0)], REV_SEGS)
+    for tool, op, name in ((lug, 'UNION', "Add_boss"),
+                           (drill, 'DIFFERENCE', "Drill_port")):
+        tool.data.transform(turn)
+        tool.data.update()
+        boolean(ob, tool, op, name)
+        bpy.data.objects.remove(tool, do_unlink=True)
 
 
 # ============================================================
@@ -880,18 +883,11 @@ def main():
         print(f"   mesh      {len(ob.data.vertices)} verts, {len(ob.data.polygons)} faces")
         print(f"   watertight: {'YES' if bad == 0 and loose == 0 else 'NO'}"
               f"   (non-manifold edges {bad}, loose verts {loose})")
-    # how far apart are the two leg tips?
-    st_list = build_stations(PATH_SEGS)
-    lt, rt = st_list[0], st_list[-1]
-    gap = (lt[0] - rt[0]).length - lt[2] - rt[2]
-    crossed = lt[0].x > rt[0].x          # left tip has passed the right one
-    if crossed:
-        gap = -abs(gap)
-    print("\nREAR GAP      between the leg tips: %.1f mm (%.2f in)"
+    # how much open channel is left between the legs?
+    gap = rear_gap(build_stations(PATH_SEGS))
+    print("\nREAR GAP      narrowest, between the bulbs: %.1f mm (%.2f in)"
           % (gap, gap / 25.4))
-    if crossed:
-        print("              CROSSED - the legs have swung through each other")
-    elif gap < 0:
+    if gap < 0:
         print("              NEGATIVE - the legs are touching")
 
     # objective check: do the two parts overlap anywhere?
@@ -930,7 +926,9 @@ def main():
     if "--" in argv and "--stl" in argv:
         outdir = argv[argv.index("--stl") + 1]
         os.makedirs(outdir, exist_ok=True)
-        for ob in (shell, cyl):
+        for ob in (shell, cyl, cham):
+            ob.hide_viewport = False
+            ob.hide_set(False)
             for o in bpy.data.objects:
                 o.select_set(False)
             ob.select_set(True)

@@ -63,6 +63,10 @@ GROUPS = [
         ("END_BULGE",    "Width swell",        1.0,   3.0, False),
         ("END_BULGE_H",  "Height swell",       1.0,   3.0, False),
         ("BULGE_START",  "Swell starts at",    2.0, 140.0, False),
+        ("BULB_STRAIGHTEN", "Turn back parallel", 0.0, 1.5, False),
+        ("BULB_OUT",     "Bulge outward",      0.0,   1.0, False),
+        ("BULB_ROUND",   "Roundness",          2.0,   4.0, False),
+        ("BULB_LENGTH",  "Dome length",        0.6,   2.0, False),
     ]),
     ("Cylinder", [
         ("CYL_OD",       "Outer diameter",    10.0,  60.0, False),
@@ -88,13 +92,28 @@ GROUPS = [
         ("CHAM_RISE",    "Shaft rise",         2.0,  40.0, False),
         ("CHAM_CLEAR",   "Clear of shell",     0.0,  10.0, False),
     ]),
-    ("Collar and lip", [
-        ("COLLAR_OD",    "Collar diameter",   10.0,  75.0, False),
-        ("COLLAR_THICK", "Collar thickness",   1.0,  12.0, False),
-        ("LIP_OVERHANG", "Lip reach",          0.0,  14.0, False),
-        ("LIP_THICK",    "Lip thickness",      1.0,  10.0, False),
-        ("TRAVEL",       "Slide travel",       0.0,  16.0, False),
-        ("BORE_CLEARANCE", "Bore clearance",   0.0,   2.0, False),
+    ("Seat and O-ring", [
+        ("SEAT_BORE",    "Shell bore",        20.0,  40.0, False),
+        ("SEAT_OD",      "Insert band",       20.0,  40.0, False),
+        ("SEAT_Z0",      "Hub underside",      0.0,  60.0, False),
+        ("SEAT_Z1",      "Hub top",           10.0,  80.0, False),
+        ("HUB_WALL",     "Hub wall",           1.0,   8.0, False),
+        ("COLLAR_FLANGE_OD", "Collar diameter", 20.0, 60.0, False),
+        ("ORING_GROOVE_OD", "Groove diameter", 15.0,  40.0, False),
+        ("ORING_GROOVE_W",  "Groove width",    1.0,   8.0, False),
+        ("ORING_Z",      "Groove height",      5.0,  60.0, False),
+        ("COLLAR_THICK", "Chamber swell offset", 1.0, 12.0, False),
+        ("BORE_CLEARANCE", "Chamber swell clearance", 0.0, 2.0, False),
+    ]),
+    ("Ports", [
+        ("PORT_BORE",      "Bore",             1.0,   5.0, False),
+        ("PORT_TAP_D",     "Tapping drill",    2.0,  10.0, False),
+        ("PORT_TAP_DEPTH", "Tapped depth",     2.0,  15.0, False),
+        ("PORT_BOSS_OD",   "Boss diameter",    8.0,  24.0, False),
+        ("PORT_BOSS_CLIT", "Boss height, clit", 1.0, 15.0, False),
+        ("PORT_BOSS_LEG",  "Boss height, leg",  1.0, 15.0, False),
+        ("LEG_PORT_X",     "Leg port x",      -80.0,  80.0, False),
+        ("LEG_PORT_Y",     "Leg port y",      -40.0, 120.0, False),
     ]),
     ("Mesh quality", [
         ("PATH_SEGS",    "Steps along path",  24, 300, True),
@@ -265,11 +284,7 @@ class VC_OT_rebuild(bpy.types.Operator):
             self.report({'ERROR'}, "Build failed: %s" % e)
             return {'CANCELLED'}
         try:
-            sts = vc.build_stations(vc.PATH_SEGS)
-            lt, rt = sts[0], sts[-1]
-            gap = (lt[0] - rt[0]).length - lt[2] - rt[2]
-            if lt[0].x > rt[0].x:
-                gap = -abs(gap)
+            gap = vc.rear_gap(vc.build_stations(vc.PATH_SEGS))
             p.build_count += 1
             seal = seal_report(vc)
             p.last_report = ("build %d  |  swing %.0f deg  |  rear gap "

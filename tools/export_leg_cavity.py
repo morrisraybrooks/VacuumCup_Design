@@ -8,7 +8,7 @@ for k in p.bl_rna.properties.keys():
     if k not in ('rna_type', 'name') and hasattr(vc, k):
         setattr(vc, k, getattr(p, k))
 sc = bpy.context.scene
-solid = vc.build_roof_mass(grow=0.0, name="LegCavity")
+solid = vc.build_roof_mass(name="LegCavity")
 bpy.context.view_layer.update()
 vc.boolean(solid, bpy.data.objects['Shell'], 'DIFFERENCE', "Hollow")
 me = bpy.data.meshes.new("clipbox"); bm = bmesh.new()
